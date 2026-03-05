@@ -1,115 +1,154 @@
-# Galatiq Case: Invoice Processing Automation
+INVOICE AUTOMATION SYSTEM
 
-## Background
+This project implements an automated invoice processing system that ingests invoices from multiple formats, validates them against inventory rules, determines approval decisions, and simulates payment processing.
 
-Acme Corp is a PE-backed manufacturing firm losing **$2M/year** on manual invoice processing. Invoices arrive via email as PDFs in messy formats with frequent errors. Staff manually extract data, validate against a legacy inventory database (inconsistent), obtain VP approval (via email chains), and process payment (via a banking API).
+The system uses a simple agent-based architecture where each agent handles a specific step in the workflow.
 
-**Current pain points:**
-- 30% error rate
-- 5-day processing delays
-- Frustrated stakeholders
+ARCHITECTURE OVERVIEW
 
-## Objective
+The system contains four main agents:
 
-Build a **multi-agent system** that automates the end-to-end invoice processing workflow. The system must run as a working prototype — not just designs or slides.
+Ingestion Agent
+Reads invoices from different file formats and extracts structured data such as vendor name, total amount, and line items.
 
-## Workflow
+Validation Agent
+Checks the invoice against inventory rules.
+Validates item quantities and detects unknown products.
 
-The system should handle four stages:
+Approval Agent
+Approves invoices that pass validation rules and rejects invoices that contain errors or exceed approval limits.
 
-1. **Ingestion** — Extract structured data from invoice documents (PDFs, text files). Fields include: Vendor, Amount, Items (with quantities), and Due Date. Expect unstructured text, typos, missing data, and potentially fraudulent entries.
+Payment Agent
+Simulates invoice payment and prints a payment confirmation message.
 
-2. **Validation** — Verify extracted data against a mock inventory database (SQLite). Flag mismatches such as quantity exceeding available stock or items not found in inventory.
+WORKFLOW
 
-3. **Approval** — Simulate VP-level review with rule-based decision-making (e.g., invoices over $10K require additional scrutiny). The agent should reason through approval/rejection with a reflection or critique loop.
+Invoice File
+→ Ingestion Agent
+→ Validation Agent
+→ Approval Agent
+→ Payment Agent
 
-4. **Payment** — If approved, call a mock payment function. If rejected, log the rejection with reasoning.
+SUPPORTED INVOICE FORMATS
 
-## Technical Requirements
+The ingestion agent supports the following formats:
 
-- **LLM Integration**: Use xAI's Grok as the core reasoning engine (via the xAI API at https://grok.x.ai). Other models are acceptable if you don't have an API key.
-- **Multi-Agent Orchestration**: Use a framework such as LangGraph, CrewAI, AutoGen, or a custom solution.
-- **Agent Capabilities**: Function calling / tool use, structured outputs, and self-correction loops.
-- **Runtime**: Assume no internet for external APIs — simulate everything locally.
-- **Tech Stack**: Python (preferred), with libraries like `langchain`, `crewai`, `autogen`, `pdfplumber`, `PyMuPDF`, etc. Run locally — no cloud deployment.
+TXT invoices
+JSON invoices
+CSV invoices
+XML invoices
+PDF invoices
 
-## Provided Resources
+PROJECT STRUCTURE
 
-### Mock Invoice Data
+galatiq-case-invoices
 
-Sample invoices are provided in the `data/invoices/` directory in various formats (PDF, CSV, JSON, TXT). Use these as inputs for testing. The data intentionally includes a mix of clean entries and problematic ones — identifying and handling issues is part of the challenge.
+agents
 
-### Mock Inventory Database (Required Setup)
+ingestion_agent.py
 
-Before running the system, you **must** create a local SQLite database that the validation agent will check invoices against. The sample invoices in `data/invoices/` reference specific items and quantities — your database needs to contain matching inventory records so the validation stage can flag mismatches, out-of-stock items, and unknown products.
+validation_agent.py
 
-Below is a starter schema and seed data that covers the core items referenced across the provided invoices:
+approval_agent.py
 
-```python
-import sqlite3
+payment_agent.py
 
-conn = sqlite3.connect('inventory.db')  # Persist to file so all agents can access it
-cursor = conn.cursor()
+data
 
-cursor.execute('CREATE TABLE IF NOT EXISTS inventory (item TEXT PRIMARY KEY, stock INTEGER)')
-cursor.execute("""
-    INSERT INTO inventory VALUES
-    ('WidgetA', 15),
-    ('WidgetB', 10),
-    ('GadgetX', 5),
-    ('FakeItem', 0)
-""")
-conn.commit()
-```
+invoices
 
-**Why this matters:** The sample invoices are designed to test your validation logic against this database. For example:
+main.py
+setup_db.py
+test_all_invoices.py
+README.md
 
-| Scenario | Invoice | What should happen |
-|---|---|---|
-| Normal order within stock | INV-1001, INV-1004, INV-1006 | Items found, quantities valid — passes validation |
-| Quantity exceeds stock | INV-1002 (requests 20× GadgetX, only 5 in stock) | Flagged as stock mismatch |
-| Fraudulent / zero-stock item | INV-1003 (references FakeItem, 0 stock) | Flagged as out of stock or suspicious |
-| Item not in database at all | INV-1008 (SuperGizmo, MegaSprocket), INV-1016 (WidgetC) | Flagged as unknown item |
-| Invalid data | INV-1009 (negative quantity) | Flagged as data integrity issue |
+SETUP INSTRUCTIONS
 
-You may extend the seed data with additional items or columns (e.g., unit price, category) to support richer validation — the above is the minimum needed to exercise the provided test invoices. If you want your system to also validate pricing or vendor information, consider adding tables for those as well.
+Install Dependencies
 
-### Mock Payment API
+Install the required Python library:
 
-```python
-def mock_payment(vendor, amount):
-    print(f"Paid {amount} to {vendor}")
-    return {"status": "success"}
-```
+pip install pdfplumber
 
-### Grok API Setup
+Setup Inventory Database
 
-```python
-from xai import Grok
+Run the following command to create the inventory database:
 
-client = Grok(api_key="your_key")
-response = client.chat.completions.create(
-    model="grok-3",
-    messages=[{"role": "user", "content": "Reason about this..."}]
-)
-```
+python setup_db.py
 
-## Running the System
+This will create a SQLite database containing available inventory quantities.
 
-The system should be executable from the command line:
+Run a Single Invoice
 
-```bash
-python main.py --invoice_path=data/invoices/invoice1.txt
-```
+Example command:
 
-Output should include structured logs and results.
+python main.py --invoice_path data/invoices/invoice_1001.txt
 
-## Evaluation Criteria
+Run All Test Invoices
 
-- **Functionality** — Does the system work end-to-end?
-- **Code Quality** — Clean, testable, well-structured code with error handling and observability
-- **Agentic Sophistication** — LLM integration, multi-agent flow, tool use, self-correction loops
-- **Shipping Mindset** — Valuable MVP delivered under ambiguity; scope ruthlessly cut where needed
-- **Presentation** — Clear translation of technical decisions to business impact
-- **Above/Beyond** - Have you made it your own? Implemented additional features that make the solution feel great? Expanded assumptions? Added to test cases?
-- **UI/UX** - Users will understand and enjoy using this system.
+To run the full test suite:
+
+python test_all_invoices.py
+
+VALIDATION RULES
+
+The validation agent enforces the following rules:
+
+Item must exist in inventory
+
+Item quantity must be greater than zero
+
+Requested quantity cannot exceed available inventory
+
+Example validation errors:
+
+GadgetX quantity exceeds stock
+WidgetC not found in inventory
+WidgetA invalid quantity
+
+APPROVAL RULES
+
+Invoices are rejected if:
+
+Validation errors exist
+
+Total invoice amount exceeds the approval threshold
+
+Approval limit:
+$10,000
+
+EXAMPLE OUTPUT
+
+--- INGESTION ---
+{'vendor': 'Widgets Inc.', 'amount': 5000.0, 'items': [{'name': 'WidgetA', 'quantity': 10}]}
+
+--- VALIDATION ---
+[]
+
+--- APPROVAL ---
+{'decision': 'APPROVE', 'reason': 'Invoice looks valid'}
+
+--- PAYMENT ---
+Paid 5000.0 to Widgets Inc.
+
+TECHNOLOGIES USED
+
+Python
+SQLite
+Regex Parsing
+CSV / JSON / XML Processing
+PDF Extraction using pdfplumber
+
+FUTURE IMPROVEMENTS
+
+Possible enhancements include:
+
+OCR support for scanned invoices
+
+Fraud detection rules
+
+Vendor verification
+
+Integration with accounting systems
+
+Machine learning based invoice classification
